@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinTrack — Salary & Daily Expense Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tab-active {
+      background-color: #eef2ff;
+      color: #4338ca;
+      font-weight: 600;
+    }
+    .tab-inactive {
+      color: #475569;
+    }
+    .tab-inactive:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Guest / Shared Link Access Banner (Hidden in Owner mode) -->
+  <div id="accessBanner" class="hidden bg-indigo-900 text-white px-4 py-2.5 text-sm shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <i data-lucide="shield-check" class="w-4 h-4 text-indigo-300 shrink-0"></i>
+        <span id="accessBannerText" class="font-medium">Viewing via Shared Link</span>
+      </div>
+      <button id="exitSharedModeBtn" type="button" class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-3 py-1 rounded-md text-xs font-medium transition">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        Switch to Owner Mode
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight">FinTrack</h1>
+          <p class="text-[11px] text-slate-500 leading-tight hidden sm:block">Salary &amp; Expense Control</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center gap-1" aria-label="Main navigation">
+        <button type="button" data-tab="overview" class="nav-tab tab-active px-3.5 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          Overview
+        </button>
+        <button type="button" data-tab="expenses" class="nav-tab tab-inactive px-3.5 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          <i data-lucide="receipt" class="w-4 h-4"></i>
+          Daily Expenses
+        </button>
+        <button type="button" data-tab="salary" class="nav-tab tab-inactive px-3.5 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          <i data-lucide="banknote" class="w-4 h-4"></i>
+          Salary
+        </button>
+        <button type="button" data-tab="access" id="navAccessTab" class="nav-tab tab-inactive px-3.5 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          <i data-lucide="link-2" class="w-4 h-4"></i>
+          Share &amp; Access
+        </button>
+      </nav>
+
+      <!-- Right Controls: Month Picker, Currency, Role Badge, Mobile Menu -->
+      <div class="flex items-center gap-2">
+        <input id="monthPicker" type="month" aria-label="Select month" class="text-xs sm:text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <select id="currencySelect" aria-label="Select currency" class="hidden sm:block text-xs sm:text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="INR">₹ INR</option>
+          <option value="USD">$ USD</option>
+          <option value="EUR">€ EUR</option>
+          <option value="GBP">£ GBP</option>
+        </select>
+        <span id="roleBadge" class="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          Owner
+        </span>
+        <button id="mobileMenuBtn" type="button" aria-label="Toggle menu" class="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Dropdown -->
+    <div id="mobileMenu" class="hidden md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
+      <button type="button" data-tab="overview" class="nav-tab-mobile w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 tab-active">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Overview
+      </button>
+      <button type="button" data-tab="expenses" class="nav-tab-mobile w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 tab-inactive">
+        <i data-lucide="receipt" class="w-4 h-4"></i> Daily Expenses
+      </button>
+      <button type="button" data-tab="salary" class="nav-tab-mobile w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 tab-inactive">
+        <i data-lucide="banknote" class="w-4 h-4"></i> Salary
+      </button>
+      <button type="button" data-tab="access" id="navAccessTabMobile" class="nav-tab-mobile w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 tab-inactive">
+        <i data-lucide="link-2" class="w-4 h-4"></i> Share &amp; Access
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ===================== VIEW 1: OVERVIEW ===================== -->
+    <section id="view-overview" class="space-y-6 fade-in">
+      <!-- Page Header + Quick Actions -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 id="overviewMonthHeading" class="text-xl sm:text-2xl font-bold text-slate-900">December 2026 Overview</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Track your monthly salary, daily spending pace, and category split.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="quickAddExpenseBtn" type="button" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            Add Expense
+          </button>
+          <button id="quickAddSalaryBtn" type="button" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm transition">
+            <i data-lucide="banknote" class="w-4 h-4 text-emerald-600"></i>
+            Record Salary
+          </button>
+          <button id="quickShareBtn" type="button" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-indigo-700 border border-indigo-200 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm transition">
+            <i data-lucide="share-2" class="w-4 h-4"></i>
+            Share Link
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Monthly Salary -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Monthly Salary</span>
+            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="trending-up" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p id="kpiSalary" class="text-2xl font-bold text-slate-900 mt-2">₹0</p>
+          <p id="kpiSalarySub" class="text-xs text-slate-500 mt-1">Recorded income</p>
+        </div>
+
+        <!-- Total Expenses -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses</span>
+            <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <i data-lucide="trending-down" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p id="kpiExpenses" class="text-2xl font-bold text-slate-900 mt-2">₹0</p>
+          <p id="kpiExpensesSub" class="text-xs text-slate-500 mt-1">0 entries this month</p>
+        </div>
+
+        <!-- Remaining Balance -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Remaining Balance</span>
+            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p id="kpiBalance" class="text-2xl font-bold text-slate-900 mt-2">₹0</p>
+          <p id="kpiBalanceSub" class="text-xs text-slate-500 mt-1">0% saved</p>
+        </div>
+
+        <!-- Daily Average -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Daily Avg Spend</span>
+            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i data-lucide="calendar-days" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p id="kpiDailyAvg" class="text-2xl font-bold text-slate-900 mt-2">₹0</p>
+          <p id="kpiDailyAvgSub" class="text-xs text-slate-500 mt-1">Today: ₹0</p>
+        </div>
+      </div>
+
+      <!-- Budget Usage Progress Bar -->
+      <div id="budgetProgressCard" class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-slate-800">Salary Utilization</span>
+            <span id="utilizationBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">0% spent</span>
+          </div>
+          <span id="utilizationLabel" class="text-xs text-slate-500">0% of monthly income used</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="utilizationBar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Charts Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Daily Expense Bar Chart -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Daily Spending Trend</h3>
+              <p class="text-xs text-slate-500">Day-by-day outflow for the selected month</p>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="dailyChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Category Doughnut Chart -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Category Breakdown</h3>
+              <p class="text-xs text-slate-500">Where your money goes</p>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Expenses Card -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Recent Daily Expenses</h3>
+            <p class="text-xs text-slate-500">Latest transactions in the selected month</p>
+          </div>
+          <button id="viewAllExpensesBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition">
+            View all &rarr;
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="px-5 py-3">Date</th>
+                <th class="px-5 py-3">Category</th>
+                <th class="px-5 py-3">Description</th>
+                <th class="px-5 py-3">Method</th>
+                <th class="px-5 py-3 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="recentExpensesBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 2: DAILY EXPENSES ===================== -->
+    <section id="view-expenses" class="hidden space-y-6 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Daily Expenses</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Log, search, filter, and manage every daily transaction.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Add Expense Form Card -->
+        <div id="expenseFormCard" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm h-fit">
+          <h3 id="expenseFormTitle" class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
+            Log Daily Expense
+          </h3>
+          <form id="expenseForm" class="space-y-4">
+            <input type="hidden" id="expenseEditId" value="" />
+            <div>
+              <label for="expDate" class="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+              <input id="expDate" type="date" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="expAmount" class="block text-xs font-semibold text-slate-700 mb-1">Amount</label>
+              <input id="expAmount" type="number" step="0.01" min="0.01" required placeholder="e.g. 450" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="expCategory" class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+                <select id="expCategory" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Food & Dining">Food &amp; Dining</option>
+                  <option value="Groceries">Groceries</option>
+                  <option value="Transport">Transport</option>
+                  <option value="Rent & Housing">Rent &amp; Housing</option>
+                  <option value="Utilities & Bills">Utilities &amp; Bills</option>
+                  <option value="Shopping">Shopping</option>
+                  <option value="Health">Health</option>
+                  <option value="Entertainment">Entertainment</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label for="expMethod" class="block text-xs font-semibold text-slate-700 mb-1">Payment</label>
+                <select id="expMethod" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="UPI">UPI</option>
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="expNote" class="block text-xs font-semibold text-slate-700 mb-1">Description / Note</label>
+              <input id="expNote" type="text" required placeholder="e.g. Lunch, Metro card recharge" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="submit" id="expenseSubmitBtn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 px-4 rounded-lg text-sm font-semibold shadow-sm transition">
+                Save Expense
+              </button>
+              <button type="button" id="cancelExpenseEditBtn" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 px-3 rounded-lg text-sm font-medium transition">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Expense Ledger Card -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <!-- Filters Bar -->
+          <div class="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center gap-3">
+            <div class="relative flex-1 min-w-[180px]">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="expenseSearch" type="text" placeholder="Search notes or method..." class="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <select id="filterCategory" aria-label="Filter by category" class="text-sm bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="ALL">All Categories</option>
+              <option value="Food & Dining">Food &amp; Dining</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Transport">Transport</option>
+              <option value="Rent & Housing">Rent &amp; Housing</option>
+              <option value="Utilities & Bills">Utilities &amp; Bills</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Health">Health</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Other">Other</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+              <input id="showAllMonthsCheck" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              All months
+            </label>
+          </div>
+
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="px-4 py-3">Date</th>
+                  <th class="px-4 py-3">Category</th>
+                  <th class="px-4 py-3">Description</th>
+                  <th class="px-4 py-3 text-right">Amount</th>
+                  <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="allExpensesBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600">
+            <span id="expenseCountLabel">0 expenses</span>
+            <span class="font-semibold text-slate-900">Filtered Total: <span id="expenseFilteredTotal">₹0</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 3: MONTHLY SALARY ===================== -->
+    <section id="view-salary" class="hidden space-y-6 fade-in">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Monthly Salary &amp; Income</h2>
+        <p class="text-sm text-slate-500 mt-0.5">Record your monthly take-home salary, bonuses, and side income.</p>
+      </div>
+
+      <!-- Masked notice for Viewer with hideSalary -->
+      <div id="salaryMaskedNotice" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-6 text-center space-y-2">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+          <i data-lucide="eye-off" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-base font-bold text-amber-900">Salary Details Hidden</h3>
+        <p class="text-sm text-amber-800 max-w-md mx-auto">The dashboard owner enabled salary privacy on this shared link. You can still review daily expense breakdowns in the Overview and Daily Expenses tabs.</p>
+      </div>
+
+      <div id="salaryContentGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Record Salary Form -->
+        <div id="salaryFormCard" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm h-fit">
+          <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="banknote" class="w-4 h-4 text-emerald-600"></i>
+            Record Monthly Salary
+          </h3>
+          <form id="salaryForm" class="space-y-4">
+            <div>
+              <label for="salMonth" class="block text-xs font-semibold text-slate-700 mb-1">Month</label>
+              <input id="salMonth" type="month" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="salBase" class="block text-xs font-semibold text-slate-700 mb-1">Base Monthly Salary (Net)</label>
+              <input id="salBase" type="number" step="0.01" min="0" required placeholder="e.g. 95000" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="salBonus" class="block text-xs font-semibold text-slate-700 mb-1">Bonus / Extra Income (Optional)</label>
+              <input id="salBonus" type="number" step="0.01" min="0" value="0" placeholder="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="salNote" class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+              <input id="salNote" type="text" placeholder="e.g. Credited on 1st" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-lg text-sm font-semibold shadow-sm transition">
+              Save Monthly Salary
+            </button>
+          </form>
+        </div>
+
+        <!-- Salary History Table -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Recorded Salary History</h3>
+            <span id="salaryHistoryCount" class="text-xs text-slate-500">0 months</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="px-5 py-3">Month</th>
+                  <th class="px-5 py-3 text-right">Base Salary</th>
+                  <th class="px-5 py-3 text-right">Bonus / Extra</th>
+                  <th class="px-5 py-3 text-right">Total Income</th>
+                  <th class="px-5 py-3">Notes</th>
+                  <th class="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="salaryHistoryBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 4: SHAREABLE LINK ACCESS CONTROL ===================== -->
+    <section id="view-access" class="hidden space-y-6 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Shareable Link Access Control</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Generate permission-controlled links, mask salary details, add PIN locks, and revoke access anytime.</p>
+        </div>
+        <button id="clearDataBtn" type="button" class="inline-flex items-center gap-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          Reset / Clear Data
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Create Shareable Link Panel -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4 h-fit">
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="key-round" class="w-4 h-4 text-indigo-600"></i>
+            Create Shareable Link
+          </h3>
+          <form id="shareLinkForm" class="space-y-4">
+            <div>
+              <label for="linkLabel" class="block text-xs font-semibold text-slate-700 mb-1">Link Label / Recipient</label>
+              <input id="linkLabel" type="text" required placeholder="e.g. Partner, Accountant, Family" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <div>
+              <label for="linkRole" class="block text-xs font-semibold text-slate-700 mb-1">Access Level</label>
+              <select id="linkRole" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="viewer">Viewer — Read-Only</option>
+                <option value="editor">Editor — View &amp; Add Daily Expenses</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="linkExpiry" class="block text-xs font-semibold text-slate-700 mb-1">Link Expiration</label>
+              <select id="linkExpiry" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="never">No Expiration</option>
+                <option value="24h">Expires in 24 Hours</option>
+                <option value="7d">Expires in 7 Days</option>
+                <option value="30d">Expires in 30 Days</option>
+              </select>
+            </div>
+
+            <div class="space-y-2.5 pt-1">
+              <label class="flex items-start gap-2.5 cursor-pointer">
+                <input id="linkHideSalary" type="checkbox" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span class="text-xs text-slate-700">
+                  <strong class="block text-slate-900">Hide Salary &amp; Balance</strong>
+                  Masks monthly salary and savings; guest sees daily expenses only.
+                </span>
+              </label>
+
+              <label class="flex items-start gap-2.5 cursor-pointer">
+                <input id="linkRequirePin" type="checkbox" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span class="text-xs text-slate-700">
+                  <strong class="block text-slate-900">Require 4-Digit Passcode</strong>
+                  Guest must enter a PIN before the dashboard unlocks.
+                </span>
+              </label>
+
+              <div id="linkPinWrapper" class="hidden pl-6">
+                <input id="linkPinInput" type="text" maxlength="4" pattern="[0-9]{4}" placeholder="Enter 4-digit PIN (e.g. 2468)" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 px-4 rounded-lg text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="link-2" class="w-4 h-4"></i>
+              Generate Shareable Link
+            </button>
+          </form>
+
+          <!-- Latest Generated Link Box -->
+          <div id="latestLinkBox" class="hidden mt-4 p-3.5 rounded-lg bg-indigo-50 border border-indigo-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-900">Link Ready to Share</span>
+              <span id="latestLinkBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Viewer</span>
+            </div>
+            <input id="latestLinkUrl" type="text" readonly class="w-full text-xs font-mono bg-white border border-indigo-200 rounded px-2.5 py-1.5 text-slate-700" />
+            <div class="flex items-center gap-2">
+              <button id="copyLatestLinkBtn" type="button" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold py-1.5 px-3 rounded-md transition">
+                Copy Link
+              </button>
+              <button id="previewLatestLinkBtn" type="button" class="flex-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold py-1.5 px-3 rounded-md transition">
+                Test Preview
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active & Revoked Links Manager + Architecture Note -->
+        <div class="lg:col-span-2 space-y-6">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Managed Shareable Links</h3>
+                <p class="text-xs text-slate-500">Preview, copy, or revoke access for any generated link</p>
+              </div>
+              <span id="activeLinksCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 active</span>
+            </div>
+            <div id="linksListContainer" class="divide-y divide-slate-100"></div>
+          </div>
+
+          <!-- Owner PIN & Architecture Info Card -->
+          <div class="bg-slate-900 text-slate-100 rounded-xl p-5 shadow-sm space-y-3">
+            <div class="flex items-center gap-2 text-indigo-300">
+              <i data-lucide="cpu" class="w-4 h-4"></i>
+              <h3 class="text-sm font-bold">How Link Access Control Works (Ready for Step-by-Step Expansion)</h3>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Each shareable link encodes its permission policy (<strong>Viewer</strong> or <strong>Editor</strong>, salary masking, optional 4-digit PIN, expiration timestamp) plus a snapshot of your dashboard right in the URL hash (<code class="text-indigo-200">#share=...</code>). Click <strong>Test Preview</strong> on any link above to experience the exact guest view. When you are ready for multi-device live sync and server-side revocation, we can connect this same token &amp; role layer directly to Firebase or Supabase in the next step.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PIN Verification Modal -->
+  <div id="pinModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <i data-lucide="lock" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Passcode Required</h3>
+          <p id="pinModalSubtitle" class="text-xs text-slate-500">Enter the 4-digit PIN to open this shared link.</p>
+        </div>
+      </div>
+      <form id="pinVerifyForm" class="space-y-3">
+        <input id="pinVerifyInput" type="password" inputmode="numeric" maxlength="4" required placeholder="••••" class="w-full text-center text-2xl font-mono tracking-[0.5em] rounded-xl border border-slate-300 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <p id="pinErrorMsg" class="hidden text-xs text-rose-600 font-medium text-center">Incorrect PIN. Please try again.</p>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" id="cancelPinModalBtn" class="flex-1 py-2 px-3 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
+            Unlock
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (for Reset / Clear Data) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Clear All Sample &amp; Saved Data?</h3>
+      <p class="text-sm text-slate-600">This removes all recorded salaries, daily expenses, and shareable links from this browser so you can start fresh.</p>
+      <div class="flex items-center gap-2 pt-1">
+        <button type="button" id="cancelConfirmBtn" class="flex-1 py-2 px-3 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="button" id="proceedClearDataBtn" class="flex-1 py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">
+          Yes, Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. STATE & STORAGE MODULE
+      // ============================================================
+      const STORAGE_KEY = 'fintrack_dashboard_v1';
+
+      const CURRENCY_CONFIG = {
+        INR: { symbol: '₹', locale: 'en-IN' },
+        USD: { symbol: '$', locale: 'en-US' },
+        EUR: { symbol: '€', locale: 'de-DE' },
+        GBP: { symbol: '£', locale: 'en-GB' }
+      };
+
+      const CATEGORY_COLORS = {
+        'Food & Dining': '#6366f1',
+        'Groceries': '#10b981',
+        'Transport': '#f59e0b',
+        'Rent & Housing': '#ec4899',
+        'Utilities & Bills': '#06b6d4',
+        'Shopping': '#8b5cf6',
+        'Health': '#ef4444',
+        'Entertainment': '#f97316',
+        'Other': '#64748b'
+      };
+
+      function getDefaultData() {
+        return {
+          currency: 'INR',
+          selectedMonth: '2026-12',
+          salaries: [
+            { id: 'sal-2026-12', month: '2026-12', base: 95000, bonus: 5000, note: 'Monthly salary + performance allowance' },
+            { id: 'sal-2026-11', month: '2026-11', base: 95000, bonus: 0, note: 'Credited on 1st Nov' }
+          ],
+          expenses: [
+            { id: 'exp-1', date: '2026-12-01', category: 'Rent & Housing', amount: 22000, method: 'Bank Transfer', note: 'Apartment rent' },
+            { id: 'exp-2', date: '2026-12-02', category: 'Groceries', amount: 2450, method: 'UPI', note: 'Weekly vegetables & staples' },
+            { id: 'exp-3', date: '2026-12-02', category: 'Utilities & Bills', amount: 1850, method: 'UPI', note: 'Broadband & electricity bill' },
+            { id: 'exp-4', date: '2026-12-03', category: 'Transport', amount: 640, method: 'UPI', note: 'Metro card recharge & cab' },
+            { id: 'exp-5', date: '2026-12-04', category: 'Food & Dining', amount: 980, method: 'Credit Card', note: 'Team lunch at café' },
+            { id: 'exp-6', date: '2026-12-05', category: 'Shopping', amount: 3200, method: 'Credit Card', note: 'Running shoes' },
+            { id: 'exp-7', date: '2026-12-05', category: 'Entertainment', amount: 750, method: 'UPI', note: 'Weekend movie tickets' },
+            { id: 'exp-8', date: '2026-12-06', category: 'Food & Dining', amount: 420, method: 'UPI', note: 'Coffee & snacks' },
+            { id: 'exp-9', date: '2026-11-12', category: 'Rent & Housing', amount: 22000, method: 'Bank Transfer', note: 'November rent' },
+            { id: 'exp-10', date: '2026-11-18', category: 'Groceries', amount: 4800, method: 'UPI', note: 'Monthly supermarket haul' }
+          ],
+          shareLinks: [
+            {
+              id: 'lnk-demo-1',
+              label: 'Family View (Sample)',
+              role: 'viewer',
+              hideSalary: true,
+              pin: '',
+              expiresAt: null,
+              revoked: false,
+              createdAt: '2026-12-06T10:00:00Z'
+            }
+          ]
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.expenses) && Array.isArray(parsed.salaries)) {
+              parsed.shareLinks = Array.isArray(parsed.shareLinks) ? parsed.shareLinks : [];
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // Storage unavailable in restricted context; use in-memory default
+        }
+        return getDefaultData();
+      }
+
+      function saveState() {
+        if (sessionAccess.mode !== 'owner') return; // Guest previews don't overwrite owner's saved data
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch (e) {
+          // Ignore storage quota or sandbox errors
+        }
+      }
+
+      let appState = loadState();
+      let activeTab = 'overview';
+      let dailyChartInstance = null;
+      let categoryChartInstance = null;
+
+      // Current Session Access Context
+      // mode: 'owner' | 'viewer' | 'editor'
+      let sessionAccess = {
+        mode: 'owner',
+        label: 'Owner',
+        hideSalary: false,
+        linkId: null,
+        snapshotData: null
+      };
+
+      let pendingPinLinkPayload = null;
+
+      // Active dataset helper (returns guest snapshot when in shared link mode, else owner appState)
+      function getActiveData() {
+        return sessionAccess.mode === 'owner' ? appState : sessionAccess.snapshotData;
+      }
+
+      // ============================================================
+      // 2. FORMATTING & UTILITY HELPERS
+      // ============================================================
+      function formatMoney(amount, maskIfHidden = false) {
+        if (maskIfHidden && sessionAccess.hideSalary) {
+          return '••••••';
+        }
+        const data = getActiveData();
+        const cfg = CURRENCY_CONFIG[data.currency] || CURRENCY_CONFIG.INR;
+        const num = Number(amount) || 0;
+        return cfg.symbol + num.toLocaleString(cfg.locale, { maximumFractionDigits: 2 });
+      }
+
+      function formatMonthLabel(ym) {
+        if (!ym || !ym.includes('-')) return 'Selected Month';
+        const [y, m] = ym.split('-').map(Number);
+        const dt = new Date(y, m - 1, 1);
+        return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-slate-900 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-lg shadow-lg text-xs font-medium flex items-center justify-between gap-2 fade-in ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      function copyTextToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast('Shareable link copied to clipboard!', 'success'),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Shareable link copied to clipboard!', 'success');
+        } catch (e) {
+          showToast('Select the link box and press Ctrl+C to copy.', 'info');
+        }
+      }
+
+      // Base64URL encode/decode for shareable link payloads
+      function encodeSharePayload(obj) {
+        const json = JSON.stringify(obj);
+        const bytes = new TextEncoder().encode(json);
+        let binary = '';
+        bytes.forEach((b) => { binary += String.fromCharCode(b); });
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodeSharePayload(str) {
+        try {
+          let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const binary = atob(b64);
+          const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+          const json = new TextDecoder().decode(bytes);
+          return JSON.parse(json);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function buildShareUrlForLink(linkObj) {
+        const payload = {
+          id: linkObj.id,
+          label: linkObj.label,
+          role: linkObj.role,
+          hideSalary: !!linkObj.hideSalary,
+          pin: linkObj.pin || '',
+          expiresAt: linkObj.expiresAt || null,
+          data: {
+            currency: appState.currency,
+            selectedMonth: appState.selectedMonth,
+            salaries: linkObj.hideSalary ? [] : appState.salaries,
+            expenses: appState.expenses
+          }
+        };
+        const token = encodeSharePayload(payload);
+        const base = window.location.href.split('#')[0];
+        return `${base}#share=${token}`;
+      }
+
+      // ============================================================
+      // 3. SHARE LINK ACTIVATION & ACCESS ENFORCEMENT
+      // ============================================================
+      function isLinkExpired(linkObj) {
+        if (!linkObj.expiresAt) return false;
+        return Date.now() > new Date(linkObj.expiresAt).getTime();
+      }
+
+      function activateSharedPayload(payload, skipPinCheck = false) {
+        if (!payload || !payload.data) {
+          showToast('Invalid or corrupted share link.', 'error');
+          return;
+        }
+        // Check local revocation list if owner generated it on this browser
+        const localRecord = appState.shareLinks.find((l) => l.id === payload.id);
+        if (localRecord && localRecord.revoked) {
+          showToast('Access Denied: This shareable link has been revoked.', 'error');
+          return;
+        }
+        if (isLinkExpired(payload)) {
+          showToast('Access Denied: This shareable link has expired.', 'error');
+          return;
+        }
+        if (payload.pin && !skipPinCheck) {
+          pendingPinLinkPayload = payload;
+          document.getElementById('pinModalSubtitle').textContent = `Enter the 4-digit PIN for "${payload.label}".`;
+          document.getElementById('pinVerifyInput').value = '';
+          document.getElementById('pinErrorMsg').classList.add('hidden');
+          document.getElementById('pinModal').classList.remove('hidden');
+          document.getElementById('pinVerifyInput').focus();
+          return;
+        }
+
+        // Enter guest session
+        sessionAccess = {
+          mode: payload.role === 'editor' ? 'editor' : 'viewer',
+          label: payload.label || 'Shared Guest',
+          hideSalary: !!payload.hideSalary,
+          linkId: payload.id,
+          snapshotData: JSON.parse(JSON.stringify(payload.data))
+        };
+
+        if (activeTab === 'access') activeTab = 'overview';
+        renderAll();
+        showToast(`Opened shared view: ${sessionAccess.label} (${sessionAccess.mode})`, 'info');
+      }
+
+      function exitSharedMode() {
+        sessionAccess = {
+          mode: 'owner',
+          label: 'Owner',
+          hideSalary: false,
+          linkId: null,
+          snapshotData: null
+        };
+        try {
+          if (window.location.hash.startsWith('#share=')) {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        } catch (e) { /* ignore in sandbox */ }
+        renderAll();
+        showToast('Returned to Owner Mode (Full Access).', 'success');
+      }
+
+      function checkInitialHash() {
+        const hash = window.location.hash || '';
+        if (hash.startsWith('#share=')) {
+          const token = hash.slice(7);
+          const payload = decodeSharePayload(token);
+          if (payload) {
+            activateSharedPayload(payload);
+          }
+        }
+      }
+
+      // ============================================================
+      // 4. RENDERING FUNCTIONS
+      // ============================================================
+      function updatePermissionsUI() {
+        const isOwner = sessionAccess.mode === 'owner';
+        const isEditor = sessionAccess.mode === 'editor';
+        const isViewer = sessionAccess.mode === 'viewer';
+
+        // Banner
+        const banner = document.getElementById('accessBanner');
+        const bannerText = document.getElementById('accessBannerText');
+        if (isOwner) {
+          banner.classList.add('hidden');
+        } else {
+          banner.classList.remove('hidden');
+          const roleLabel = isEditor ? 'Editor (Can Add Expenses)' : 'Viewer (Read-Only)';
+          const maskNote = sessionAccess.hideSalary ? ' • Salary Masked' : '';
+          bannerText.textContent = `Shared Link Active: "${sessionAccess.label}" — ${roleLabel}${maskNote}`;
+        }
+
+        // Role Badge
+        const badge = document.getElementById('roleBadge');
+        if (isOwner) {
+          badge.className = 'hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Owner';
+        } else if (isEditor) {
+          badge.className = 'hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Editor';
+        } else {
+          badge.className = 'hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Viewer';
+        }
+
+        // Hide Access Control tab for non-owners
+        document.getElementById('navAccessTab').classList.toggle('hidden', !isOwner);
+        document.getElementById('navAccessTabMobile').classList.toggle('hidden', !isOwner);
+        document.getElementById('quickShareBtn').classList.toggle('hidden', !isOwner);
+        document.getElementById('quickAddSalaryBtn').classList.toggle('hidden', !isOwner);
+        document.getElementById('quickAddExpenseBtn').classList.toggle('hidden', isViewer);
+        document.getElementById('exportCsvBtn').classList.toggle('hidden', !isOwner);
+
+        // Expense form visibility (Owner & Editor can add)
+        document.getElementById('expenseFormCard').classList.toggle('hidden', isViewer);
+
+        // Salary form visibility (Owner only) & Masked Notice
+        document.getElementById('salaryFormCard').classList.toggle('hidden', !isOwner);
+        document.getElementById('salaryMaskedNotice').classList.toggle('hidden', !sessionAccess.hideSalary);
+        document.getElementById('salaryContentGrid').classList.toggle('hidden', sessionAccess.hideSalary);
+        document.getElementById('budgetProgressCard').classList.toggle('hidden', sessionAccess.hideSalary);
+      }
+
+      function switchTab(tabName) {
+        if (tabName === 'access' && sessionAccess.mode !== 'owner') {
+          showToast('Only the Owner can manage shareable links.', 'error');
+          return;
+        }
+        activeTab = tabName;
+        ['overview', 'expenses', 'salary', 'access'].forEach((t) => {
+          document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach((btn) => {
+          const isMatch = btn.dataset.tab === tabName;
+          btn.classList.toggle('tab-active', isMatch);
+          btn.classList.toggle('tab-inactive', !isMatch);
+        });
+        document.getElementById('mobileMenu').classList.add('hidden');
+        if (tabName === 'overview') {
+          renderCharts();
+        }
+      }
+
+      function getMonthMetrics() {
+        const data = getActiveData();
+        const ym = data.selectedMonth;
+        const monthExpenses = data.expenses.filter((e) => e.date && e.date.startsWith(ym));
+        const totalExpenses = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+        const salaryRecord = data.salaries.find((s) => s.month === ym);
+        const totalSalary = salaryRecord ? (Number(salaryRecord.base) || 0) + (Number(salaryRecord.bonus) || 0) : 0;
+        const balance = totalSalary - totalExpenses;
+        const savingsRate = totalSalary > 0 ? Math.round((balance / totalSalary) * 100) : 0;
+        const spendPct = totalSalary > 0 ? Math.min(100, Math.round((totalExpenses / totalSalary) * 100)) : 0;
+
+        // Daily average based on distinct days with expenses or days elapsed
+        const uniqueDays = new Set(monthExpenses.map((e) => e.date)).size;
+        const dailyAvg = uniqueDays > 0 ? totalExpenses / uniqueDays : 0;
+
+        const todayStr = '2026-12-06';
+        const todaySpend = monthExpenses
+          .filter((e) => e.date === todayStr)
+          .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+        return {
+          ym,
+          monthExpenses,
+          totalExpenses,
+          salaryRecord,
+          totalSalary,
+          balance,
+          savingsRate,
+          spendPct,
+          dailyAvg,
+          uniqueDays,
+          todaySpend
+        };
+      }
+
+      function renderOverview() {
+        const m = getMonthMetrics();
+        document.getElementById('overviewMonthHeading').textContent = `${formatMonthLabel(m.ym)} Overview`;
+
+        document.getElementById('kpiSalary').textContent = formatMoney(m.totalSalary, true);
+        document.getElementById('kpiSalarySub').textContent = sessionAccess.hideSalary
+          ? 'Hidden by link policy'
+          : (m.salaryRecord ? (m.salaryRecord.note || 'Recorded for this month') : 'No salary logged yet');
+
+        document.getElementById('kpiExpenses').textContent = formatMoney(m.totalExpenses, false);
+        document.getElementById('kpiExpensesSub').textContent = `${m.monthExpenses.length} ${m.monthExpenses.length === 1 ? 'entry' : 'entries'} this month`;
+
+        const balEl = document.getElementById('kpiBalance');
+        balEl.textContent = formatMoney(m.balance, true);
+        balEl.className = `text-2xl font-bold mt-2 ${(!sessionAccess.hideSalary && m.balance < 0) ? 'text-rose-600' : 'text-slate-900'}`;
+        document.getElementById('kpiBalanceSub').textContent = sessionAccess.hideSalary
+          ? 'Hidden by link policy'
+          : (m.totalSalary > 0 ? `${m.savingsRate}% of salary remaining` : 'Record salary to track savings');
+
+        document.getElementById('kpiDailyAvg').textContent = formatMoney(m.dailyAvg, false);
+        document.getElementById('kpiDailyAvgSub').textContent = m.uniqueDays > 0
+          ? `Across ${m.uniqueDays} active ${m.uniqueDays === 1 ? 'day' : 'days'} • Today: ${formatMoney(m.todaySpend)}`
+          : 'No expenses logged yet';
+
+        // Utilization bar
+        const bar = document.getElementById('utilizationBar');
+        const badge = document.getElementById('utilizationBadge');
+        const label = document.getElementById('utilizationLabel');
+        bar.style.width = `${m.spendPct}%`;
+        if (m.spendPct >= 90) {
+          bar.className = 'h-full bg-rose-500 rounded-full transition-all duration-300';
+          badge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700';
+        } else if (m.spendPct >= 70) {
+          bar.className = 'h-full bg-amber-500 rounded-full transition-all duration-300';
+          badge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700';
+        } else {
+          bar.className = 'h-full bg-indigo-600 rounded-full transition-all duration-300';
+          badge.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700';
+        }
+        badge.textContent = `${m.spendPct}% spent`;
+        label.textContent = m.totalSalary > 0
+          ? `${formatMoney(m.totalExpenses)} of ${formatMoney(m.totalSalary)} used`
+          : 'Add your monthly salary to enable utilization tracking';
+
+        // Recent Expenses (top 6)
+        const tbody = document.getElementById('recentExpensesBody');
+        const sorted = [...m.monthExpenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+        if (sorted.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-slate-400 text-sm">No expenses recorded for ${escapeHtml(formatMonthLabel(m.ym))}.</td></tr>`;
+        } else {
+          tbody.innerHTML = sorted.map((exp) => `
+            <tr class="hover:bg-slate-50/70 transition">
+              <td class="px-5 py-3 text-slate-600 whitespace-nowrap font-mono text-xs">${escapeHtml(exp.date)}</td>
+              <td class="px-5 py-3 whitespace-nowrap">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                  <span class="w-2 h-2 rounded-full" style="background:${CATEGORY_COLORS[exp.category] || '#64748b'}"></span>
+                  ${escapeHtml(exp.category)}
+                </span>
+              </td>
+              <td class="px-5 py-3 text-slate-800 font-medium">${escapeHtml(exp.note)}</td>
+              <td class="px-5 py-3 text-slate-500 text-xs whitespace-nowrap">${escapeHtml(exp.method)}</td>
+              <td class="px-5 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">${formatMoney(exp.amount)}</td>
+            </tr>
+          `).join('');
+        }
+
+        renderCharts();
+      }
+
+      function renderCharts() {
+        const m = getMonthMetrics();
+        const data = getActiveData();
+        const cfg = CURRENCY_CONFIG[data.currency] || CURRENCY_CONFIG.INR;
+
+        // Daily chart data
+        const dailyMap = {};
+        m.monthExpenses.forEach((e) => {
+          const day = e.date.slice(8, 10);
+          dailyMap[day] = (dailyMap[day] || 0) + (Number(e.amount) || 0);
+        });
+        const sortedDays = Object.keys(dailyMap).sort();
+        const dailyLabels = sortedDays.map((d) => `Day ${parseInt(d, 10)}`);
+        const dailyValues = sortedDays.map((d) => dailyMap[d]);
+
+        const dailyCtx = document.getElementById('dailyChart').getContext('2d');
+        if (dailyChartInstance) dailyChartInstance.destroy();
+        dailyChartInstance = new Chart(dailyCtx, {
+          type: 'bar',
+          data: {
+            labels: dailyLabels.length ? dailyLabels : ['No data'],
+            datasets: [{
+              label: 'Daily Spend',
+              data: dailyValues.length ? dailyValues : [0],
+              backgroundColor: '#6366f1',
+              borderRadius: 6,
+              maxBarThickness: 36
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `${cfg.symbol}${Number(ctx.raw).toLocaleString(cfg.locale)}`
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                  color: '#64748b',
+                  font: { size: 11 },
+                  callback: (v) => `${cfg.symbol}${Number(v).toLocaleString(cfg.locale)}`
+                }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { color: '#64748b', font: { size: 11 } }
+              }
+            }
+          }
+        });
+
+        // Category doughnut data
+        const catMap = {};
+        m.monthExpenses.forEach((e) => {
+          catMap[e.category] = (catMap[e.category] || 0) + (Number(e.amount) || 0);
+        });
+        const catLabels = Object.keys(catMap);
+        const catValues = catLabels.map((k) => catMap[k]);
+        const catColors = catLabels.map((k) => CATEGORY_COLORS[k] || '#64748b');
+
+        const catCtx = document.getElementById('categoryChart').getContext('2d');
+        if (categoryChartInstance) categoryChartInstance.destroy();
+        categoryChartInstance = new Chart(catCtx, {
+          type: 'doughnut',
+          data: {
+            labels: catLabels.length ? catLabels : ['No expenses'],
+            datasets: [{
+              data: catValues.length ? catValues : [1],
+              backgroundColor: catLabels.length ? catColors : ['#e2e8f0'],
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { boxWidth: 10, padding: 12, font: { size: 11 }, color: '#475569' }
+              },
+              tooltip: {
+                enabled: catLabels.length > 0,
+                callbacks: {
+                  label: (ctx) => {
+                    const val = Number(ctx.raw);
+                    const pct = m.totalExpenses > 0 ? Math.round((val / m.totalExpenses) * 100) : 0;
+                    return ` ${ctx.label}: ${cfg.symbol}${val.toLocaleString(cfg.locale)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      function renderExpensesTable() {
+        const data = getActiveData();
+        const search = document.getElementById('expenseSearch').value.trim().toLowerCase();
+        const catFilter = document.getElementById('filterCategory').value;
+        const showAllMonths = document.getElementById('showAllMonthsCheck').checked;
+        const canModify = sessionAccess.mode === 'owner' || sessionAccess.mode === 'editor';
+
+        let list = data.expenses.filter((e) => {
+          if (!showAllMonths && (!e.date || !e.date.startsWith(data.selectedMonth))) return false;
+          if (catFilter !== 'ALL' && e.category !== catFilter) return false;
+          if (search) {
+            const hay = `${e.note} ${e.category} ${e.method} ${e.date}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        });
+
+        list.sort((a, b) => b.date.localeCompare(a.date));
+
+        const total = list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+        document.getElementById('expenseCountLabel').textContent = `${list.length} ${list.length === 1 ? 'expense' : 'expenses'}`;
+        document.getElementById('expenseFilteredTotal').textContent = formatMoney(total);
+
+        const tbody = document.getElementById('allExpensesBody');
+        if (list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-10 text-center text-slate-400 text-sm">No matching expenses found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = list.map((exp) => `
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">${escapeHtml(exp.date)}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                <span class="w-2 h-2 rounded-full" style="background:${CATEGORY_COLORS[exp.category] || '#64748b'}"></span>
+                ${escapeHtml(exp.category)}
+              </span>
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900">${escapeHtml(exp.note)}</div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(exp.method)}</div>
+            </td>
+            <td class="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">${formatMoney(exp.amount)}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              ${canModify ? `
+                <button type="button" data-action="edit-expense" data-id="${escapeHtml(exp.id)}" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 mr-2">Edit</button>
+                <button type="button" data-action="delete-expense" data-id="${escapeHtml(exp.id)}" class="text-xs font-medium text-rose-600 hover:text-rose-800">Delete</button>
+              ` : '<span class="text-xs text-slate-400">Read-only</span>'}
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      function renderSalaryHistory() {
+        const data = getActiveData();
+        const isOwner = sessionAccess.mode === 'owner';
+        const sorted = [...data.salaries].sort((a, b) => b.month.localeCompare(a.month));
+        document.getElementById('salaryHistoryCount').textContent = `${sorted.length} ${sorted.length === 1 ? 'month' : 'months'}`;
+
+        const tbody = document.getElementById('salaryHistoryBody');
+        if (sorted.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400 text-sm">No salary entries recorded yet.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = sorted.map((s) => {
+          const total = (Number(s.base) || 0) + (Number(s.bonus) || 0);
+          return `
+            <tr class="hover:bg-slate-50/70 transition">
+              <td class="px-5 py-3 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(formatMonthLabel(s.month))}</td>
+              <td class="px-5 py-3 text-right text-slate-700 whitespace-nowrap">${formatMoney(s.base, true)}</td>
+              <td class="px-5 py-3 text-right text-emerald-600 whitespace-nowrap">${formatMoney(s.bonus, true)}</td>
+              <td class="px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap">${formatMoney(total, true)}</td>
+              <td class="px-5 py-3 text-slate-500 text-xs">${escapeHtml(s.note || '—')}</td>
+              <td class="px-5 py-3 text-right whitespace-nowrap">
+                ${isOwner ? `<button type="button" data-action="delete-salary" data-id="${escapeHtml(s.id)}" class="text-xs font-medium text-rose-600 hover:text-rose-800">Delete</button>` : '<span class="text-xs text-slate-400">Read-only</span>'}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderShareLinks() {
+        const container = document.getElementById('linksListContainer');
+        const links = appState.shareLinks || [];
+        const activeCount = links.filter((l) => !l.revoked && !isLinkExpired(l)).length;
+        document.getElementById('activeLinksCount').textContent = `${activeCount} active`;
+
+        if (links.length === 0) {
+          container.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No shareable links created yet. Use the form to generate your first controlled link.</div>`;
+          return;
+        }
+
+        container.innerHTML = links.map((l) => {
+          const expired = isLinkExpired(l);
+          const status = l.revoked ? 'Revoked' : (expired ? 'Expired' : 'Active');
+          const statusClass = l.revoked
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : (expired ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200');
+          const roleClass = l.role === 'editor'
+            ? 'bg-indigo-50 text-indigo-700'
+            : 'bg-slate-100 text-slate-700';
+
+          return `
+            <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${l.revoked ? 'opacity-60 bg-slate-50/50' : ''}">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-sm text-slate-900">${escapeHtml(l.label)}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${statusClass}">${status}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${roleClass}">${l.role === 'editor' ? 'Editor' : 'Viewer'}</span>
+                  ${l.hideSalary ? '<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Salary Hidden</span>' : ''}
+                  ${l.pin ? '<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">PIN Locked</span>' : ''}
+                </div>
+                <p class="text-xs text-slate-500">
+                  Created ${new Date(l.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  ${l.expiresAt ? ` • Expires ${new Date(l.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ' • Never expires'}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                ${!l.revoked && !expired ? `
+                  <button type="button" data-action="copy-link" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">Copy URL</button>
+                  <button type="button" data-action="preview-link" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition">Test Preview</button>
+                  <button type="button" data-action="revoke-link" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 transition">Revoke</button>
+                ` : `
+                  <button type="button" data-action="restore-link" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">Re-enable</button>
+                  <button type="button" data-action="delete-link" data-id="${escapeHtml(l.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">Delete</button>
+                `}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderAll() {
+        const data = getActiveData();
+        document.getElementById('monthPicker').value = data.selectedMonth;
+        document.getElementById('currencySelect').value = data.currency;
+        document.getElementById('salMonth').value = data.selectedMonth;
+        if (!document.getElementById('expDate').value) {
+          document.getElementById('expDate').value = `${data.selectedMonth}-06`;
+        }
+
+        updatePermissionsUI();
+        renderOverview();
+        renderExpensesTable();
+        renderSalaryHistory();
+        renderShareLinks();
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+      }
+
+      // ============================================================
+      // 5. EVENT LISTENERS
+      // ============================================================
+      // Navigation tabs
+      document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+        document.getElementById('mobileMenu').classList.toggle('hidden');
+      });
+
+      // Quick actions on Overview
+      document.getElementById('quickAddExpenseBtn').addEventListener('click', () => {
+        switchTab('expenses');
+        document.getElementById('expAmount').focus();
+      });
+      document.getElementById('quickAddSalaryBtn').addEventListener('click', () => {
+        switchTab('salary');
+        document.getElementById('salBase').focus();
+      });
+      document.getElementById('quickShareBtn').addEventListener('click', () => switchTab('access'));
+      document.getElementById('viewAllExpensesBtn').addEventListener('click', () => switchTab('expenses'));
+
+      // Month & Currency selectors
+      document.getElementById('monthPicker').addEventListener('change', (e) => {
+        const data = getActiveData();
+        data.selectedMonth = e.target.value;
+        saveState();
+        renderAll();
+      });
+      document.getElementById('currencySelect').addEventListener('change', (e) => {
+        const data = getActiveData();
+        data.currency = e.target.value;
+        saveState();
+        renderAll();
+      });
+
+      // Exit Shared Link Preview
+      document.getElementById('exitSharedModeBtn').addEventListener('click', exitSharedMode);
+
+      // Expense Form Submit (Add or Edit)
+      document.getElementById('expenseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (sessionAccess.mode === 'viewer') {
+          showToast('View-only access cannot add or edit expenses.', 'error');
+          return;
+        }
+        const data = getActiveData();
+        const editId = document.getElementById('expenseEditId').value;
+        const date = document.getElementById('expDate').value;
+        const amount = parseFloat(document.getElementById('expAmount').value);
+        const category = document.getElementById('expCategory').value;
+        const method = document.getElementById('expMethod').value;
+        const note = document.getElementById('expNote').value.trim();
+
+        if (!date || isNaN(amount) || amount <= 0 || !note) {
+          showToast('Please enter a valid date, amount, and description.', 'error');
+          return;
+        }
+
+        if (editId) {
+          const idx = data.expenses.findIndex((x) => x.id === editId);
+          if (idx !== -1) {
+            data.expenses[idx] = { id: editId, date, amount, category, method, note };
+            showToast('Expense updated.', 'success');
+          }
+          resetExpenseForm();
+        } else {
+          data.expenses.unshift({
+            id: 'exp-' + Date.now(),
+            date,
+            amount,
+            category,
+            method,
+            note
+          });
+          showToast('Daily expense saved!', 'success');
+          document.getElementById('expAmount').value = '';
+          document.getElementById('expNote').value = '';
+        }
+
+        // Switch selectedMonth to match newly added expense if different
+        if (date.slice(0, 7) !== data.selectedMonth) {
+          data.selectedMonth = date.slice(0, 7);
+        }
+
+        saveState();
+        renderAll();
+      });
+
+      function resetExpenseForm() {
+        document.getElementById('expenseEditId').value = '';
+        document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i> Log Daily Expense';
+        document.getElementById('expenseSubmitBtn').textContent = 'Save Expense';
+        document.getElementById('cancelExpenseEditBtn').classList.add('hidden');
+        document.getElementById('expAmount').value = '';
+        document.getElementById('expNote').value = '';
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      document.getElementById('cancelExpenseEditBtn').addEventListener('click', resetExpenseForm);
+
+      // Expense Table Delegation (Edit / Delete)
+      document.getElementById('allExpensesBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        const data = getActiveData();
+
+        if (action === 'edit-expense') {
+          const exp = data.expenses.find((x) => x.id === id);
+          if (!exp) return;
+          document.getElementById('expenseEditId').value = exp.id;
+          document.getElementById('expDate').value = exp.date;
+          document.getElementById('expAmount').value = exp.amount;
+          document.getElementById('expCategory').value = exp.category;
+          document.getElementById('expMethod').value = exp.method;
+          document.getElementById('expNote').value = exp.note;
+          document.getElementById('expenseFormTitle').innerHTML = '<i data-lucide="pencil" class="w-4 h-4 text-indigo-600"></i> Edit Expense';
+          document.getElementById('expenseSubmitBtn').textContent = 'Update Expense';
+          document.getElementById('cancelExpenseEditBtn').classList.remove('hidden');
+          if (window.lucide) window.lucide.createIcons();
+          document.getElementById('expAmount').focus();
+        } else if (action === 'delete-expense') {
+          data.expenses = data.expenses.filter((x) => x.id !== id);
+          saveState();
+          renderAll();
+          showToast('Expense deleted.', 'info');
+        }
+      });
+
+      // Expense Filters
+      document.getElementById('expenseSearch').addEventListener('input', renderExpensesTable);
+      document.getElementById('filterCategory').addEventListener('change', renderExpensesTable);
+      document.getElementById('showAllMonthsCheck').addEventListener('change', renderExpensesTable);
+
+      // Export CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const data = getActiveData();
+        const rows = [['Date', 'Category', 'Description', 'Method', 'Amount', 'Currency']];
+        data.expenses.forEach((e) => {
+          rows.push([
+            e.date,
+            `"${String(e.category).replace(/"/g, '""')}"`,
+            `"${String(e.note).replace(/"/g, '""')}"`,
+            `"${String(e.method).replace(/"/g, '""')}"`,
+            e.amount,
+            data.currency
+          ]);
+        });
+        const csv = rows.map((r) => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `fintrack-expenses-${data.selectedMonth}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported expenses to CSV.', 'success');
+      });
+
+      // Salary Form Submit
+      document.getElementById('salaryForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (sessionAccess.mode !== 'owner') {
+          showToast('Only the Owner can modify salary records.', 'error');
+          return;
+        }
+        const month = document.getElementById('salMonth').value;
+        const base = parseFloat(document.getElementById('salBase').value);
+        const bonus = parseFloat(document.getElementById('salBonus').value) || 0;
+        const note = document.getElementById('salNote').value.trim();
+
+        if (!month || isNaN(base) || base < 0) {
+          showToast('Please enter a valid month and salary amount.', 'error');
+          return;
+        }
+
+        const existingIdx = appState.salaries.findIndex((s) => s.month === month);
+        const entry = { id: 'sal-' + month, month, base, bonus, note };
+        if (existingIdx !== -1) {
+          appState.salaries[existingIdx] = entry;
+          showToast(`Updated salary for ${formatMonthLabel(month)}.`, 'success');
+        } else {
+          appState.salaries.push(entry);
+          showToast(`Saved salary for ${formatMonthLabel(month)}.`, 'success');
+        }
+
+        appState.selectedMonth = month;
+        document.getElementById('salBase').value = '';
+        document.getElementById('salBonus').value = '0';
+        document.getElementById('salNote').value = '';
+        saveState();
+        renderAll();
+      });
+
+      // Salary Delete Delegation
+      document.getElementById('salaryHistoryBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action="delete-salary"]');
+        if (!btn || sessionAccess.mode !== 'owner') return;
+        appState.salaries = appState.salaries.filter((s) => s.id !== btn.dataset.id);
+        saveState();
+        renderAll();
+        showToast('Salary entry removed.', 'info');
+      });
+
+      // Share Link Form: PIN toggle
+      document.getElementById('linkRequirePin').addEventListener('change', (e) => {
+        document.getElementById('linkPinWrapper').classList.toggle('hidden', !e.target.checked);
+        if (e.target.checked) {
+          document.getElementById('linkPinInput').focus();
+        }
+      });
+
+      let latestGeneratedLinkId = null;
+
+      // Share Link Form Submit
+      document.getElementById('shareLinkForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = document.getElementById('linkLabel').value.trim();
+        const role = document.getElementById('linkRole').value;
+        const expiryOpt = document.getElementById('linkExpiry').value;
+        const hideSalary = document.getElementById('linkHideSalary').checked;
+        const requirePin = document.getElementById('linkRequirePin').checked;
+        const pin = requirePin ? document.getElementById('linkPinInput').value.trim() : '';
+
+        if (!label) {
+          showToast('Please enter a label for this link.', 'error');
+          return;
+        }
+        if (requirePin && !/^\d{4}$/.test(pin)) {
+          showToast('Please enter a valid 4-digit numeric PIN.', 'error');
+          return;
+        }
+
+        let expiresAt = null;
+        const now = Date.now();
+        if (expiryOpt === '24h') expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
+        if (expiryOpt === '7d') expiresAt = new Date(now + 7 * 24 * 3600 * 1000).toISOString();
+        if (expiryOpt === '30d') expiresAt = new Date(now + 30 * 24 * 3600 * 1000).toISOString();
+
+        const newLink = {
+          id: 'lnk-' + Date.now(),
+          label,
+          role,
+          hideSalary,
+          pin,
+          expiresAt,
+          revoked: false,
+          createdAt: new Date().toISOString()
+        };
+
+        appState.shareLinks.unshift(newLink);
+        latestGeneratedLinkId = newLink.id;
+        saveState();
+
+        const url = buildShareUrlForLink(newLink);
+        document.getElementById('latestLinkUrl').value = url;
+        document.getElementById('latestLinkBadge').textContent = role === 'editor' ? 'Editor' : 'Viewer';
+        document.getElementById('latestLinkBox').classList.remove('hidden');
+
+        document.getElementById('linkLabel').value = '';
+        document.getElementById('linkPinInput').value = '';
+        document.getElementById('linkRequirePin').checked = false;
+        document.getElementById('linkPinWrapper').classList.add('hidden');
+
+        renderShareLinks();
+        showToast('Shareable link generated!', 'success');
+      });
+
+      document.getElementById('copyLatestLinkBtn').addEventListener('click', () => {
+        const url = document.getElementById('latestLinkUrl').value;
+        if (url) copyTextToClipboard(url);
+      });
+
+      document.getElementById('previewLatestLinkBtn').addEventListener('click', () => {
+        const linkObj = appState.shareLinks.find((l) => l.id === latestGeneratedLinkId);
+        if (!linkObj) return;
+        const url = buildShareUrlForLink(linkObj);
+        const token = url.split('#share=')[1];
+        const payload = decodeSharePayload(token);
+        activateSharedPayload(payload);
+      });
+
+      // Managed Share Links Actions Delegation
+      document.getElementById('linksListContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        const linkObj = appState.shareLinks.find((l) => l.id === id);
+        if (!linkObj) return;
+
+        if (action === 'copy-link') {
+          const url = buildShareUrlForLink(linkObj);
+          copyTextToClipboard(url);
+        } else if (action === 'preview-link') {
+          const url = buildShareUrlForLink(linkObj);
+          const token = url.split('#share=')[1];
+          const payload = decodeSharePayload(token);
+          activateSharedPayload(payload);
+        } else if (action === 'revoke-link') {
+          linkObj.revoked = true;
+          saveState();
+          renderShareLinks();
+          showToast(`Revoked link "${linkObj.label}".`, 'info');
+        } else if (action === 'restore-link') {
+          linkObj.revoked = false;
+          if (isLinkExpired(linkObj)) linkObj.expiresAt = null;
+          saveState();
+          renderShareLinks();
+          showToast(`Re-enabled link "${linkObj.label}".`, 'success');
+        } else if (action === 'delete-link') {
+          appState.shareLinks = appState.shareLinks.filter((l) => l.id !== id);
+          saveState();
+          renderShareLinks();
+          showToast('Link deleted.', 'info');
+        }
+      });
+
+      // PIN Modal Verification
+      document.getElementById('pinVerifyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!pendingPinLinkPayload) return;
+        const entered = document.getElementById('pinVerifyInput').value.trim();
+        if (entered === pendingPinLinkPayload.pin) {
+          const unlocked = pendingPinLinkPayload;
+          pendingPinLinkPayload = null;
+          document.getElementById('pinModal').classList.add('hidden');
+          activateSharedPayload(unlocked, true);
+        } else {
+          document.getElementById('pinErrorMsg').classList.remove('hidden');
+          document.getElementById('pinVerifyInput').select();
+        }
+      });
+
+      document.getElementById('cancelPinModalBtn').addEventListener('click', () => {
+        pendingPinLinkPayload = null;
+        document.getElementById('pinModal').classList.add('hidden');
+      });
+
+      // Clear Data Modal
+      document.getElementById('clearDataBtn').addEventListener('click', () => {
+        document.getElementById('confirmModal').classList.remove('hidden');
+      });
+      document.getElementById('cancelConfirmBtn').addEventListener('click', () => {
+        document.getElementById('confirmModal').classList.add('hidden');
+      });
+      document.getElementById('proceedClearDataBtn').addEventListener('click', () => {
+        appState = {
+          currency: appState.currency,
+          selectedMonth: appState.selectedMonth,
+          salaries: [],
+          expenses: [],
+          shareLinks: []
+        };
+        saveState();
+        document.getElementById('confirmModal').classList.add('hidden');
+        document.getElementById('latestLinkBox').classList.add('hidden');
+        renderAll();
+        showToast('All data cleared. Ready for your own entries!', 'success');
+      });
+
+      // ============================================================
+      // 6. INITIALIZE
+      // ============================================================
+      renderAll();
+      checkInitialHash();
+    })();
+  </script>
+</body>
+</html>
